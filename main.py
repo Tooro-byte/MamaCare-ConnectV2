@@ -2,6 +2,7 @@ import tkinter as tk
 import json
 from tkinter import ttk
 from tkinter import messagebox
+from datetime import datetime, date
 
 
 
@@ -400,24 +401,295 @@ def show_mother_registration():
     save_button.pack(pady=15)
 
 
+
 # =========================================================
 # 8. APPOINTMENTS SCREEN
 # =========================================================
 
 def show_appointments():
 
+    # Clear the previous screen
     for widget in main_content.winfo_children():
         widget.destroy()
 
+    # =====================================================
+    # 1. APPOINTMENTS PAGE HEADING
+    # =====================================================
+
     maternal_appointment = tk.Label(
         main_content,
-        text="Welcome to MamaCare Maternal Appointments Page",
-        font=("Arial", 14, "bold"),
+        text="MamaCare Maternal Appointments",
+        font=("Arial", 18, "bold"),
         fg="white",
         bg="#34204E"
     )
 
-    maternal_appointment.pack(pady=8)
+    maternal_appointment.pack(pady=15)
+
+    # =====================================================
+    # 2. APPOINTMENT REGISTRATION FORM
+    # =====================================================
+
+    appointment_frame = tk.Frame(
+        main_content,
+        bg="#F2F6F5"
+    )
+
+    appointment_frame.pack(pady=10)
+
+    # Mother's telephone number
+
+    phone_label = tk.Label(
+        appointment_frame,
+        text="Mother's Telephone Number:",
+        font=("Arial", 11),
+        bg="#F2F6F5"
+    )
+
+    phone_label.grid(row=0, column=0, padx=10, pady=10, sticky="w")
+
+    appointment_phone_entry = tk.Entry(
+        appointment_frame,
+        font=("Arial", 11),
+        width=25
+    )
+
+    appointment_phone_entry.grid(row=0, column=1, padx=10, pady=10)
+
+    # Appointment date
+
+    date_label = tk.Label(
+        appointment_frame,
+        text="Appointment Date (YYYY-MM-DD):",
+        font=("Arial", 11),
+        bg="#F2F6F5"
+    )
+
+    date_label.grid(row=1, column=0, padx=10, pady=10, sticky="w")
+
+    appointment_date_entry = tk.Entry(
+        appointment_frame,
+        font=("Arial", 11),
+        width=25
+    )
+
+    appointment_date_entry.grid(row=1, column=1, padx=10, pady=10)
+
+    # =====================================================
+    # 3. DISPLAY APPOINTMENTS IN THE TABLE
+    # =====================================================
+
+    table_frame = tk.Frame(
+        main_content,
+        bg="#F2F6F5"
+    )
+
+    table_frame.pack(fill="both", expand=True, padx=20, pady=15)
+
+    appointment_table = ttk.Treeview(
+        table_frame,
+        columns=("name", "phone", "appointment_date"),
+        show="headings"
+    )
+
+    appointment_table.heading("name", text="Mother's Name")
+    appointment_table.heading("phone", text="Telephone Number")
+    appointment_table.heading("appointment_date", text="Appointment Date")
+
+    appointment_table.column("name", width=180, anchor="center")
+    appointment_table.column("phone", width=150, anchor="center")
+    appointment_table.column("appointment_date", width=180, anchor="center")
+
+    # Add vertical scrollbar
+
+    scrollbar = ttk.Scrollbar(
+        table_frame,
+        orient="vertical",
+        command=appointment_table.yview
+    )
+
+    appointment_table.configure(
+        yscrollcommand=scrollbar.set
+    )
+
+    appointment_table.pack(side="left", fill="both", expand=True)
+
+    scrollbar.pack(side="right", fill="y")
+
+    # =====================================================
+    # 4. FUNCTION TO DISPLAY ALL APPOINTMENTS
+    # =====================================================
+
+    def display_appointments():
+
+        # Remove existing table rows
+
+        for item in appointment_table.get_children():
+            appointment_table.delete(item)
+
+        # Retrieve appointments from every mother
+
+        for mother in mothers:
+
+            mother_appointments = mother.get("appointments", [])
+
+            for appointment in mother_appointments:
+
+                appointment_table.insert(
+                    "",
+                    "end",
+                    values=(
+                        mother.get("name", ""),
+                        mother.get("phone", ""),
+                        appointment
+                    )
+                )
+
+    # =====================================================
+    # 5. FUNCTION TO SCHEDULE AN APPOINTMENT
+    # =====================================================
+
+    def schedule_appointment():
+
+        phone_number = appointment_phone_entry.get().strip()
+        appointment_date = appointment_date_entry.get().strip()
+
+        # Validate telephone number
+
+        if not phone_number.isdigit() or len(phone_number) != 10:
+
+            messagebox.showerror(
+                "Validation Error",
+                "Please enter a valid 10-digit telephone number."
+            )
+
+            return
+
+        # Find the registered mother
+
+        registered_mother = None
+
+        for mother in mothers:
+
+            if mother.get("phone") == phone_number:
+                registered_mother = mother
+                break
+
+        if registered_mother is None:
+
+            messagebox.showerror(
+                "Mother Not Found",
+                "No registered mother was found with this telephone number."
+            )
+
+            return
+
+        # Validate appointment date
+
+        try:
+
+            appointment_day = datetime.strptime(
+                appointment_date,
+                "%Y-%m-%d"
+            ).date()
+
+        except ValueError:
+
+            messagebox.showerror(
+                "Invalid Date",
+                "Please enter the date in YYYY-MM-DD format."
+            )
+
+            return
+
+        # Prevent appointments in the past
+
+        if appointment_day < date.today():
+
+            messagebox.showerror(
+                "Invalid Appointment Date",
+                "Appointment date cannot be in the past."
+            )
+
+            return
+
+        # Create appointments list if it does not exist
+
+        registered_mother.setdefault("appointments", [])
+
+        # Prevent duplicate appointments on the same date
+
+        if appointment_date in registered_mother["appointments"]:
+
+            messagebox.showerror(
+                "Duplicate Appointment",
+                "This mother already has an appointment on that date."
+            )
+
+            return
+
+        # Add the appointment
+
+        registered_mother["appointments"].append(appointment_date)
+
+        # Save appointments into JSON
+
+        try:
+
+            with open("mothers.json", "w") as file:
+                json.dump(mothers, file, indent=4)
+
+        except OSError:
+
+            # Remove the appointment if saving fails
+
+            registered_mother["appointments"].remove(appointment_date)
+
+            messagebox.showerror(
+                "Saving Error",
+                "The appointment could not be saved. Please try again."
+            )
+
+            return
+
+        # Display success message
+
+        messagebox.showinfo(
+            "Appointment Successful",
+            f"Appointment for {registered_mother.get('name', 'Mother')} "
+            f"has been scheduled for {appointment_date}."
+        )
+
+        # Clear the input fields
+
+        appointment_phone_entry.delete(0, tk.END)
+        appointment_date_entry.delete(0, tk.END)
+
+        # Refresh the appointment table
+
+        display_appointments()
+
+    # =====================================================
+    # 6. SCHEDULE APPOINTMENT BUTTON
+    # =====================================================
+
+    schedule_button = tk.Button(
+        main_content,
+        text="Schedule Appointment",
+        font=("Arial", 11, "bold"),
+        fg="white",
+        bg="#087F73",
+        width=22,
+        command=schedule_appointment
+    )
+
+    schedule_button.pack(pady=10)
+
+    # =====================================================
+    # 7. DISPLAY EXISTING APPOINTMENTS WHEN SCREEN OPENS
+    # =====================================================
+
+    display_appointments()
 
 
 # =========================================================
@@ -466,66 +738,87 @@ def settings():
 
 def save_mother_record():
 
-# Retrieve information from the input fields
+    # Retrieve information from the input fields
     mother_name = name_entry.get().strip()
     phone_number = phone_entry.get().strip()
     mother_age = age_entry.get().strip()
     pregnancy_month = pregnancy_month_entry.get().strip()
     email_address = email_entry.get().strip()
 
-# =====================================================
-# 1. VALIDATE MOTHER'S NAME
-# =====================================================
+    # =====================================================
+    # 1. VALIDATE MOTHER'S NAME
+    # =====================================================
 
     if not mother_name:
-        print("Mother's name cannot be empty.")
+        messagebox.showerror(
+            "Validation Error",
+            "Mother's name cannot be empty."
+        )
         return
 
     if any(character.isdigit() for character in mother_name):
-        print("Mother's name cannot contain numbers.")
+        messagebox.showerror(
+            "Validation Error",
+            "Mother's name cannot contain numbers."
+        )
         return
 
-# =====================================================
-# 2. VALIDATE TELEPHONE NUMBER
-# =====================================================
+    # =====================================================
+    # 2. VALIDATE TELEPHONE NUMBER
+    # =====================================================
 
     if not phone_number.isdigit() or len(phone_number) != 10:
-        print("Telephone number must contain exactly 10 digits.")
+        messagebox.showerror(
+            "Validation Error",
+            "Telephone number must contain exactly 10 digits."
+        )
         return
 
-# =====================================================
-# 3. VALIDATE MOTHER'S AGE
-# =====================================================
+    # =====================================================
+    # 3. VALIDATE MOTHER'S AGE
+    # =====================================================
 
     try:
         age = int(mother_age)
 
         if not 1 <= age <= 100:
-            print("Age must be between 1 and 100.")
+            messagebox.showerror(
+                "Validation Error",
+                "Age must be between 1 and 100."
+            )
             return
 
     except ValueError:
-        print("Please enter a valid numerical age.")
+        messagebox.showerror(
+            "Validation Error",
+            "Please enter a valid numerical age."
+        )
         return
 
-# =====================================================
-# 4. VALIDATE PREGNANCY MONTH
-# =====================================================
+    # =====================================================
+    # 4. VALIDATE PREGNANCY MONTH
+    # =====================================================
 
     try:
         month = int(pregnancy_month)
 
         if not 1 <= month <= 9:
-            print("Pregnancy month must be between 1 and 9.")
+            messagebox.showerror(
+                "Validation Error",
+                "Pregnancy month must be between 1 and 9."
+            )
             return
 
     except ValueError:
-        print("Please enter a valid pregnancy month.")
+        messagebox.showerror(
+            "Validation Error",
+            "Please enter a valid pregnancy month."
+        )
         return
 
-# =====================================================
-# 5. VALIDATE EMAIL ADDRESS
-# =====================================================
+    # =====================================================
+    # 5. VALIDATE EMAIL ADDRESS
+    # =====================================================
 
     if (
         not email_address
@@ -533,12 +826,15 @@ def save_mother_record():
         or "@" not in email_address
         or "." not in email_address.split("@")[-1]
     ):
-        print("Please enter a valid email address.")
+        messagebox.showerror(
+            "Validation Error",
+            "Please enter a valid email address."
+        )
         return
 
-# =====================================================
-# 6. ORGANIZE INFORMATION INTO A DICTIONARY
-# =====================================================
+    # =====================================================
+    # 6. ORGANIZE INFORMATION INTO A DICTIONARY
+    # =====================================================
 
     mother_record = {
         "name": mother_name,
@@ -548,21 +844,38 @@ def save_mother_record():
         "email": email_address
     }
 
-# =====================================================
-# 7. ADD THE RECORD TO THE MOTHERS LIST
-# =====================================================
+    # =====================================================
+    # 7. ADD THE RECORD TO THE MOTHERS LIST
+    # =====================================================
 
     mothers.append(mother_record)
 
-# =====================================================
-# 8. SAVE ALL MOTHER RECORDS INTO JSON
-# =====================================================
+    # =====================================================
+    # 8. SAVE ALL MOTHER RECORDS INTO JSON
+    # =====================================================
 
     with open("mothers.json", "w") as file:
         json.dump(mothers, file, indent=4)
 
-    print("Mother registered successfully!")
-    print(mother_record)
+    # =====================================================
+    # 9. DISPLAY SUCCESS MESSAGE
+    # =====================================================
+
+    messagebox.showinfo(
+        "Registration Successful",
+        f"{mother_name} has been registered successfully!"
+    )
+
+    # =====================================================
+    # 10. CLEAR THE REGISTRATION FORM
+    # =====================================================
+
+    name_entry.delete(0, tk.END)
+    phone_entry.delete(0, tk.END)
+    age_entry.delete(0, tk.END)
+    pregnancy_month_entry.delete(0, tk.END)
+    email_entry.delete(0, tk.END)
+
 
 
 
