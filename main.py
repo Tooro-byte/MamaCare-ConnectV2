@@ -1595,5 +1595,5 @@ settings_button = create_sidebar_buttons(
 # =========================================================
 # 13. KEEP THE APPLICATION RUNNING
 # =========================================================
-
+show_dashboard()
 root.mainloop()
